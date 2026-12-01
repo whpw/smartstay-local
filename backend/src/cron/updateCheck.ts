@@ -371,6 +371,15 @@ async function applyPendingUpdate(response: HeartbeatResponse) {
       ),
     )
 
+    // Commands handed out by the status heartbeats above must finish and be
+    // reported before apply-update.sh stops the service.
+    await settleRemoteCommands()
+    await postHeartbeat({
+      version: APP_VERSION,
+      updateStatus: 'applying',
+      updateError: null,
+    }).catch(() => undefined)
+
     spawnApplyUpdate(
       archivePath,
       response.desiredVersion,
