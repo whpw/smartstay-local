@@ -1,5 +1,9 @@
 import { devices } from '@/devices'
-import type { HeatingViewData, JacuzziViewData } from '@/models/ViewData'
+import type {
+  HeatingViewData,
+  JacuzziViewData,
+  SaunaViewData,
+} from '@/models/ViewData'
 
 export type JacuzziHeartbeatTelemetry = {
   id: string
@@ -12,6 +16,22 @@ export type JacuzziHeartbeatTelemetry = {
   minTemp: number
   maxTemp: number
   defaultTemp: number
+  pollingError: boolean
+}
+
+export type SaunaHeartbeatTelemetry = {
+  id: string
+  name: string
+  type: 'sauna'
+  state: SaunaViewData['state']
+  currentTemp: number
+  targetTemp: number
+  session: SaunaViewData['session']
+  minTemp: number
+  maxTemp: number
+  defaultTemp: number
+  /** `manual` = timer-only sauna: no temperature control. */
+  thermostat: SaunaViewData['thermostat']
   pollingError: boolean
 }
 
@@ -30,10 +50,14 @@ export type HeatingHeartbeatTelemetry = {
 }
 
 export type HeartbeatTelemetry = {
-  devices: (JacuzziHeartbeatTelemetry | HeatingHeartbeatTelemetry)[]
+  devices: (
+    | JacuzziHeartbeatTelemetry
+    | HeatingHeartbeatTelemetry
+    | SaunaHeartbeatTelemetry
+  )[]
 }
 
-/** Snapshot jacuzzi and heating view-data for the panel OTA heartbeat. */
+/** Snapshot jacuzzi, sauna and heating view-data for the panel OTA heartbeat. */
 export function collectHeartbeatTelemetry(): HeartbeatTelemetry {
   const snapshot: HeartbeatTelemetry['devices'] = []
 
@@ -51,6 +75,25 @@ export function collectHeartbeatTelemetry(): HeartbeatTelemetry {
         nightTemp: view.nightTemp,
         minTemp: view.minTemp,
         maxTemp: view.maxTemp,
+        pollingError: view.pollingError,
+      })
+      continue
+    }
+
+    if (controller.type === 'sauna') {
+      const view = controller.viewData as SaunaViewData
+      snapshot.push({
+        id,
+        name: view.name,
+        type: 'sauna',
+        state: view.state,
+        currentTemp: view.currentTemp,
+        targetTemp: view.targetTemp,
+        session: view.session,
+        minTemp: view.minTemp,
+        maxTemp: view.maxTemp,
+        defaultTemp: view.defaultTemp,
+        thermostat: view.thermostat,
         pollingError: view.pollingError,
       })
       continue
