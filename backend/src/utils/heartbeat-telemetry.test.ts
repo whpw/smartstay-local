@@ -45,6 +45,23 @@ test('heartbeat-telemetry regression checks', () => {
     },
   } as (typeof devices)[string]
 
+  devices['sauna-1'] = {
+    type: 'sauna',
+    viewData: {
+      name: 'Sauna',
+      state: 'idle',
+      session: null,
+      currentTemp: 25,
+      targetTemp: 0,
+      defaultTemp: 80,
+      minTemp: 50,
+      maxTemp: 100,
+      sessionDuration: 90,
+      pollingError: false,
+      thermostat: 'saunabox',
+    },
+  } as (typeof devices)[string]
+
   devices['light-1'] = {
     type: 'light-switch',
     viewData: { name: 'Światło', state: 'idle' },
@@ -52,7 +69,7 @@ test('heartbeat-telemetry regression checks', () => {
 
   const telemetry = collectHeartbeatTelemetry()
 
-  assert.equal(telemetry.devices.length, 2)
+  assert.equal(telemetry.devices.length, 3)
   assert.equal(telemetry.devices[0]?.id, 'jac-1')
   assert.equal(telemetry.devices[0]?.type, 'jacuzzi')
   assert.equal(telemetry.devices[0]?.currentTemp, 36.5)
@@ -77,6 +94,21 @@ test('heartbeat-telemetry regression checks', () => {
     nightTemp: 19,
     minTemp: 16,
     maxTemp: 26,
+    pollingError: false,
+  })
+
+  assert.deepEqual(telemetry.devices[2], {
+    id: 'sauna-1',
+    name: 'Sauna',
+    type: 'sauna',
+    state: 'idle',
+    currentTemp: 25,
+    targetTemp: 0,
+    session: null,
+    minTemp: 50,
+    maxTemp: 100,
+    defaultTemp: 80,
+    thermostat: 'saunabox',
     pollingError: false,
   })
 })
