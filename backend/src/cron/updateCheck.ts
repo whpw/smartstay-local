@@ -5,6 +5,13 @@ import {
   type HeartbeatTelemetry,
 } from '@/utils/heartbeat-telemetry'
 import { logger } from '@/utils/logger'
+import {
+  processRemoteCommands,
+  restoreCommandResults,
+  settleRemoteCommands,
+  takeCommandResults,
+  type RemoteCommand,
+} from '@/utils/remote-commands'
 import { ip } from 'address'
 import { CronJob } from 'cron'
 import { spawn, spawnSync } from 'node:child_process'
@@ -27,6 +34,7 @@ type HeartbeatResponse = {
   downloadUrl: string | null
   sha256: string | null
   reboot?: boolean
+  commands?: RemoteCommand[]
 }
 
 type UpdateStatus =
@@ -71,16 +79,32 @@ async function postHeartbeat(body: {
   }
 
   const url = heartbeatUrlFromConfigApiUrl(configApiUrl)
-  return ky
-    .post(url, {
-      json: body,
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-      },
-      timeout: 15_000,
-      retry: 0,
-    })
-    .json<HeartbeatResponse>()
+  const commandResults = takeCommandResults()
+  try {
+    const response = await ky
+      .post(url, {
+        json: {
+          ...body,
+          ...(commandResults.length > 0 ? { commandResults } : {}),
+        },
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+        },
+        timeout: 15_000,
+        retry: 0,
+      })
+      .json<HeartbeatResponse>()
+
+    // Every heartbeat can carry commands (the panel hands each out once), so
+    // they are run here rather than in the callers that ignore them.
+    if (response.commands?.length) {
+      void processRemoteCommands(response.commands)
+    }
+    return response
+  } catch (error) {
+    restoreCommandResults(commandResults)
+    throw error
+  }
 }
 
 async function downloadArtifact(
@@ -347,6 +371,15 @@ async function applyPendingUpdate(response: HeartbeatResponse) {
       ),
     )
 
+    // Commands handed out by the status heartbeats above must finish and be
+    // reported before apply-update.sh stops the service.
+    await settleRemoteCommands()
+    await postHeartbeat({
+      version: APP_VERSION,
+      updateStatus: 'applying',
+      updateError: null,
+    }).catch(() => undefined)
+
     spawnApplyUpdate(
       archivePath,
       response.desiredVersion,
@@ -443,6 +476,15 @@ export async function updateCheck() {
       `Heartbeat ok — version=${APP_VERSION} latest=${response.latestVersion} desired=${response.desiredVersion} reboot=${response.reboot === true}`,
     )
 
+    // Commands were handed out once and live in memory only: finish them
+    // before an update or reboot restarts the process.
+    const restarting =
+      response.reboot === true ||
+      (!!response.desiredVersion && response.desiredVersion !== APP_VERSION)
+    if (restarting) {
+      await settleRemoteCommands()
+    }
+
     if (
       response.desiredVersion &&
       response.desiredVersion !== APP_VERSION &&
@@ -458,6 +500,8 @@ export async function updateCheck() {
         logger.info('Skipping host reboot — update already in progress')
         return
       }
+      // Report command results first; they would be lost with the reboot.
+      await postHeartbeat({ version: APP_VERSION }).catch(() => undefined)
       rebootHost()
     }
   } catch (error) {
