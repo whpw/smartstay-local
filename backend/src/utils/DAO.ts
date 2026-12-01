@@ -39,7 +39,7 @@ function throwIfError<T>(data: T | FailedHotresRequestDTO, request?: object) {
 export const DAO = {
   get: function <T>(
     url: string,
-    params: Record<string, string | number | boolean> = {}
+    params: Record<string, string | number | boolean> = {},
   ) {
     return api
       .get<T | FailedHotresRequestDTO>(url, {

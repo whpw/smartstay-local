@@ -191,14 +191,11 @@ function readUnsentEntries(limit: number): {
       }
     }
 
-    const consumedFromStart =
-      Buffer.byteLength(
-        // Reconstruct consumed portion length: total read minus leftover partial line
-        buffer.length === 0
-          ? ''
-          : buffer,
-        'utf8',
-      )
+    const consumedFromStart = Buffer.byteLength(
+      // Reconstruct consumed portion length: total read minus leftover partial line
+      buffer.length === 0 ? '' : buffer,
+      'utf8',
+    )
     const nextOffset = offset - consumedFromStart
     // If we never advanced past start and found nothing usable, still move past corrupt region when empty batch
     if (entries.length === 0 && offset > startOffset && buffer.length === 0) {
