@@ -8,6 +8,7 @@ import { logger } from '@/utils/logger'
 import {
   processRemoteCommands,
   restoreCommandResults,
+  settleRemoteCommands,
   takeCommandResults,
   type RemoteCommand,
 } from '@/utils/remote-commands'
@@ -466,6 +467,15 @@ export async function updateCheck() {
       `Heartbeat ok — version=${APP_VERSION} latest=${response.latestVersion} desired=${response.desiredVersion} reboot=${response.reboot === true}`,
     )
 
+    // Commands were handed out once and live in memory only: finish them
+    // before an update or reboot restarts the process.
+    const restarting =
+      response.reboot === true ||
+      (!!response.desiredVersion && response.desiredVersion !== APP_VERSION)
+    if (restarting) {
+      await settleRemoteCommands()
+    }
+
     if (
       response.desiredVersion &&
       response.desiredVersion !== APP_VERSION &&
@@ -481,6 +491,8 @@ export async function updateCheck() {
         logger.info('Skipping host reboot — update already in progress')
         return
       }
+      // Report command results first; they would be lost with the reboot.
+      await postHeartbeat({ version: APP_VERSION }).catch(() => undefined)
       rebootHost()
     }
   } catch (error) {

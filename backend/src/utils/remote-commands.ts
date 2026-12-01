@@ -1,6 +1,7 @@
 import { getDeviceController } from '@/devices'
 import { getResDetails } from '@/reservations'
 import { logger } from '@/utils/logger'
+import { waitUntilReady } from '@/utils/waitUntilReady'
 import { pushRemoteGuestAction } from '@/utils/remote-guest-actions'
 
 /** Owner command from the panel, run as the current guest would run it. */
@@ -18,6 +19,7 @@ export type RemoteCommandResult = { id: string; ok: boolean; error?: string }
 const MAX_RESULTS = 20
 
 let results: RemoteCommandResult[] = []
+let running: Promise<void> = Promise.resolve()
 const handledIds = new Set<string>()
 
 /** Results waiting to be reported to the panel with the next heartbeat. */
@@ -62,6 +64,13 @@ export async function runRemoteCommand(
       throw new Error('DEVICE_NOT_FOUND')
     }
 
+    // Controllers register before hardware discovery ends; acting earlier
+    // would consume the guest's quota and then fail (as the queue handlers,
+    // wait for the device first).
+    await waitUntilReady(
+      () => (device as { state?: string }).state !== 'initializing',
+    )
+
     const action = {
       type: command.actionType,
       value: command.actionValue ?? undefined,
@@ -103,7 +112,17 @@ export async function runRemoteCommand(
  * Runs commands from a heartbeat response one after another. A command id is
  * run at most once per process, so a repeated delivery cannot double-start.
  */
-export async function processRemoteCommands(commands: RemoteCommand[]) {
+export function processRemoteCommands(commands: RemoteCommand[]) {
+  running = running.then(() => runAll(commands))
+  return running
+}
+
+/** Resolves once every command handed out so far has finished. */
+export function settleRemoteCommands() {
+  return running
+}
+
+async function runAll(commands: RemoteCommand[]) {
   for (const command of commands) {
     if (handledIds.has(command.id)) {
       continue

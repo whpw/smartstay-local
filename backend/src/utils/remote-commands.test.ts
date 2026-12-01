@@ -1,3 +1,4 @@
+import { observable, runInAction } from 'mobx'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getDeviceController } from '../devices/index.ts'
@@ -5,6 +6,7 @@ import { getResDetails } from '../reservations/index.ts'
 import { pushRemoteGuestAction } from './remote-guest-actions.ts'
 import {
   processRemoteCommands,
+  settleRemoteCommands,
   takeCommandResults,
   type RemoteCommand,
 } from './remote-commands.ts'
@@ -118,5 +120,52 @@ describe('processRemoteCommands', () => {
     await processRemoteCommands([{ ...start, id: 'dup-1' }])
 
     expect(invokeAction).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits for the device to finish initializing before acting', async () => {
+    const invokeAction = vi.fn().mockResolvedValue({ state: 'active' })
+    const device = observable({
+      state: 'initializing',
+      name: 'Jacuzzi',
+      type: 'jacuzzi',
+      logger: { info: vi.fn() },
+      invokeAction,
+    })
+    vi.mocked(getResDetails).mockResolvedValue(res as never)
+    vi.mocked(getDeviceController).mockReturnValue(
+      device as unknown as ReturnType<typeof getDeviceController>,
+    )
+
+    const done = processRemoteCommands([{ ...start, id: 'init-1' }])
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(invokeAction).not.toHaveBeenCalled()
+
+    runInAction(() => {
+      device.state = 'idle'
+    })
+    await done
+
+    expect(invokeAction).toHaveBeenCalledTimes(1)
+    expect(takeCommandResults()).toEqual([{ id: 'init-1', ok: true }])
+  })
+
+  it('settleRemoteCommands resolves only after the commands finished', async () => {
+    let release!: () => void
+    const invokeAction = vi.fn(
+      () => new Promise((resolve) => (release = () => resolve({}))),
+    )
+    vi.mocked(getResDetails).mockResolvedValue(res as never)
+    vi.mocked(getDeviceController).mockReturnValue(fakeDevice(invokeAction))
+
+    void processRemoteCommands([{ ...start, id: 'settle-1' }])
+    let settled = false
+    void settleRemoteCommands().then(() => (settled = true))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(settled).toBe(false)
+
+    release()
+    await settleRemoteCommands()
+    expect(settled).toBe(true)
+    expect(takeCommandResults()).toEqual([{ id: 'settle-1', ok: true }])
   })
 })
