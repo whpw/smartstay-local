@@ -5,6 +5,12 @@ import {
   type HeartbeatTelemetry,
 } from '@/utils/heartbeat-telemetry'
 import { logger } from '@/utils/logger'
+import {
+  processRemoteCommands,
+  restoreCommandResults,
+  takeCommandResults,
+  type RemoteCommand,
+} from '@/utils/remote-commands'
 import { ip } from 'address'
 import { CronJob } from 'cron'
 import { spawn, spawnSync } from 'node:child_process'
@@ -27,6 +33,7 @@ type HeartbeatResponse = {
   downloadUrl: string | null
   sha256: string | null
   reboot?: boolean
+  commands?: RemoteCommand[]
 }
 
 type UpdateStatus =
@@ -71,16 +78,32 @@ async function postHeartbeat(body: {
   }
 
   const url = heartbeatUrlFromConfigApiUrl(configApiUrl)
-  return ky
-    .post(url, {
-      json: body,
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-      },
-      timeout: 15_000,
-      retry: 0,
-    })
-    .json<HeartbeatResponse>()
+  const commandResults = takeCommandResults()
+  try {
+    const response = await ky
+      .post(url, {
+        json: {
+          ...body,
+          ...(commandResults.length > 0 ? { commandResults } : {}),
+        },
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+        },
+        timeout: 15_000,
+        retry: 0,
+      })
+      .json<HeartbeatResponse>()
+
+    // Every heartbeat can carry commands (the panel hands each out once), so
+    // they are run here rather than in the callers that ignore them.
+    if (response.commands?.length) {
+      void processRemoteCommands(response.commands)
+    }
+    return response
+  } catch (error) {
+    restoreCommandResults(commandResults)
+    throw error
+  }
 }
 
 async function downloadArtifact(
