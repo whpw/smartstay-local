@@ -57,6 +57,14 @@ test('heartbeat-telemetry regression checks', () => {
   assert.equal(telemetry.devices[0]?.type, 'jacuzzi')
   assert.equal(telemetry.devices[0]?.currentTemp, 36.5)
   assert.equal(telemetry.devices[0]?.session?.targetTemp, 37)
+  assert.deepEqual(
+    [
+      (telemetry.devices[0] as { minTemp: number }).minTemp,
+      (telemetry.devices[0] as { maxTemp: number }).maxTemp,
+      (telemetry.devices[0] as { defaultTemp: number }).defaultTemp,
+    ],
+    [30, 39, 37],
+  )
 
   assert.deepEqual(telemetry.devices[1], {
     id: 'heat-1',

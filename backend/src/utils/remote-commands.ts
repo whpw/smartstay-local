@@ -8,7 +8,7 @@ import { pushRemoteGuestAction } from '@/utils/remote-guest-actions'
 export type RemoteCommand = {
   id: string
   deviceId: string
-  actionType: 'START' | 'SET_TARGET_TEMP'
+  actionType: 'START' | 'STOP' | 'SET_TARGET_TEMP'
   actionValue: number | string | { dayTemp: number; nightTemp: number } | null
   reservationNumber: string
   guestLastName: string

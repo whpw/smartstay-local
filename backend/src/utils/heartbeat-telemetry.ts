@@ -9,6 +9,9 @@ export type JacuzziHeartbeatTelemetry = {
   currentTemp: number
   targetTemp: number
   session: JacuzziViewData['session']
+  minTemp: number
+  maxTemp: number
+  defaultTemp: number
   pollingError: boolean
 }
 
@@ -66,6 +69,9 @@ export function collectHeartbeatTelemetry(): HeartbeatTelemetry {
       currentTemp: view.currentTemp,
       targetTemp: view.targetTemp,
       session: view.session,
+      minTemp: view.minTemp,
+      maxTemp: view.maxTemp,
+      defaultTemp: view.defaultTemp,
       pollingError: view.pollingError,
     })
   }

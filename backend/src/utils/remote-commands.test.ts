@@ -168,4 +168,35 @@ describe('processRemoteCommands', () => {
     expect(settled).toBe(true)
     expect(takeCommandResults()).toEqual([{ id: 'settle-1', ok: true }])
   })
+
+  it('stops a jacuzzi session and sets its temperature as a number', async () => {
+    const invokeAction = vi.fn().mockResolvedValue({ state: 'active' })
+    vi.mocked(getResDetails).mockResolvedValue(res as never)
+    vi.mocked(getDeviceController).mockReturnValue(fakeDevice(invokeAction))
+
+    await processRemoteCommands([
+      { ...start, id: 'stop-1', actionType: 'STOP' },
+      {
+        ...start,
+        id: 'jt-1',
+        actionType: 'SET_TARGET_TEMP',
+        actionValue: 36.5,
+      },
+    ])
+
+    expect(invokeAction).toHaveBeenNthCalledWith(
+      1,
+      { type: 'STOP', value: undefined },
+      res,
+    )
+    expect(invokeAction).toHaveBeenNthCalledWith(
+      2,
+      { type: 'SET_TARGET_TEMP', value: 36.5 },
+      res,
+    )
+    expect(takeCommandResults()).toEqual([
+      { id: 'stop-1', ok: true },
+      { id: 'jt-1', ok: true },
+    ])
+  })
 })
