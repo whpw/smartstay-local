@@ -19,7 +19,7 @@ import {
   type JacuzziViewData,
 } from '@/models'
 import { JacuzziFailToRiseMonitor } from '@/utils/jacuzzi-fail-to-rise-monitor'
-import { JacuzziUnreachableMonitor } from '@/utils/jacuzzi-unreachable-monitor'
+import { DeviceUnreachableMonitor } from '@/utils/device-unreachable-monitor'
 import {
   enqueueStopEco,
   enqueueStopSession,
@@ -73,7 +73,9 @@ export class JacuzziThermoBoxController extends DevController<
 
   private readonly failToRiseMonitor = new JacuzziFailToRiseMonitor()
 
-  private readonly unreachableMonitor = new JacuzziUnreachableMonitor()
+  private readonly unreachableMonitor = new DeviceUnreachableMonitor(
+    'jacuzzi_unreachable',
+  )
 
   @computed
   public get state(): DeviceState {

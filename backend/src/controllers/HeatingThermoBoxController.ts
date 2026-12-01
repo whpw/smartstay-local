@@ -26,11 +26,13 @@ import {
   type HeatingPersistentState,
   type HeatingViewData,
 } from '@/models'
+import { DeviceUnreachableMonitor } from '@/utils/device-unreachable-monitor'
 import { enqueueStopEco } from '@/utils/reconcileSession'
 import {
   bleboxApiPrefixFromInfoIp,
   bleboxDiscoveryUrl,
 } from '@/utils/device-api'
+import { reportUnreachableFailure } from '@/utils/unreachable-alert'
 import { waitUntilReady } from '@/utils/waitUntilReady'
 import { TZDate } from '@date-fns/tz'
 import { hoursToMilliseconds } from 'date-fns'
@@ -69,6 +71,10 @@ export class HeatingThermoBoxController extends DevController<
 
   @observable
   private accessor pollingError = false
+
+  private readonly unreachableMonitor = new DeviceUnreachableMonitor(
+    'heating_unreachable',
+  )
 
   @computed
   public get state(): DeviceState {
@@ -378,6 +384,7 @@ export class HeatingThermoBoxController extends DevController<
                   retryCount,
                   error,
                 )
+                this.checkUnreachableAnomaly()
               },
             ],
           },
@@ -389,6 +396,7 @@ export class HeatingThermoBoxController extends DevController<
       this.deviceApi = ky.create({
         prefix: bleboxApiPrefixFromInfoIp(device.ip),
       })
+      this.unreachableMonitor.markSuccess()
     })().finally(() => {
       if (this.discoveryAbort === abort) {
         this.discoveryPromise = null
@@ -431,6 +439,7 @@ export class HeatingThermoBoxController extends DevController<
             // Setting polling error
             this.pollingError = false
           })
+          this.unreachableMonitor.markSuccess()
         })
         .catch((e) => {
           this.logger.error('Error polling state:', e)
@@ -438,6 +447,8 @@ export class HeatingThermoBoxController extends DevController<
             // Setting polling error
             this.pollingError = true
           })
+
+          this.checkUnreachableAnomaly()
 
           // Reinitializing device api
           void this.initDeviceApi()
@@ -452,6 +463,15 @@ export class HeatingThermoBoxController extends DevController<
     this.statePollingInterval = setInterval(() => {
       void pollState()
     }, 15_000)
+  }
+
+  private checkUnreachableAnomaly() {
+    reportUnreachableFailure(
+      this.unreachableMonitor,
+      this.config,
+      'Heating ThermoBox',
+      this.logger,
+    )
   }
 
   public override async toggleEcoMode(gap: GapInHours) {

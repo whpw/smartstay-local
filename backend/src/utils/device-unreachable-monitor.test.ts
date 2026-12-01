@@ -1,13 +1,13 @@
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
 import {
-  JacuzziUnreachableMonitor,
+  DeviceUnreachableMonitor,
   UNREACHABLE_COOLDOWN_MS,
   UNREACHABLE_THRESHOLD_MS,
-} from './jacuzzi-unreachable-monitor.ts'
+} from './device-unreachable-monitor.ts'
 
-test('jacuzzi-unreachable-monitor regression checks', () => {
-  const monitor = new JacuzziUnreachableMonitor()
+test('device-unreachable-monitor regression checks', () => {
+  const monitor = new DeviceUnreachableMonitor('sauna_unreachable')
 
   {
     monitor.reset()
@@ -24,7 +24,7 @@ test('jacuzzi-unreachable-monitor regression checks', () => {
     )
     const alert = monitor.markFailure(now + UNREACHABLE_THRESHOLD_MS)
     assert.ok(alert, 'should alert once sustained past threshold')
-    assert.equal(alert.type, 'jacuzzi_unreachable')
+    assert.equal(alert.type, 'sauna_unreachable')
   }
 
   {

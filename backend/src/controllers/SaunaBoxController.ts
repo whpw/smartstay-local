@@ -14,6 +14,7 @@ import {
   type SaunaViewData,
 } from '@/models'
 import { cancelPendingMessages } from '@/queue'
+import { DeviceUnreachableMonitor } from '@/utils/device-unreachable-monitor'
 import {
   enqueueStopSession,
   isStopMessageCurrent,
@@ -24,6 +25,7 @@ import {
   incrementSessionsCount,
   startDeniedError,
 } from '@/utils/sessions'
+import { reportUnreachableFailure } from '@/utils/unreachable-alert'
 import { waitUntilReady } from '@/utils/waitUntilReady'
 import ky, { type KyInstance } from 'ky'
 
@@ -54,6 +56,10 @@ export class SaunaBoxController extends DevController<
 
   @observable
   private accessor pollingError = false
+
+  private readonly unreachableMonitor = new DeviceUnreachableMonitor(
+    'sauna_unreachable',
+  )
 
   @computed
   public get state(): DeviceState {
@@ -340,6 +346,7 @@ export class SaunaBoxController extends DevController<
                   retryCount,
                   error,
                 )
+                this.checkUnreachableAnomaly()
               },
             ],
           },
@@ -349,6 +356,7 @@ export class SaunaBoxController extends DevController<
       this.logger.info('Connected to API at:', url, 'id=', device.id)
 
       this.deviceApi = api
+      this.unreachableMonitor.markSuccess()
     })().finally(() => {
       if (this.discoveryAbort === abort) {
         this.discoveryPromise = null
@@ -356,6 +364,15 @@ export class SaunaBoxController extends DevController<
     })
 
     return this.discoveryPromise
+  }
+
+  private checkUnreachableAnomaly() {
+    reportUnreachableFailure(
+      this.unreachableMonitor,
+      this.config,
+      'SaunaBox',
+      this.logger,
+    )
   }
 
   private async initStatePolling() {
@@ -395,6 +412,7 @@ export class SaunaBoxController extends DevController<
             // Setting polling error
             this.pollingError = false
           })
+          this.unreachableMonitor.markSuccess()
         })
         .catch((e) => {
           this.logger.error('Error polling state:', e)
@@ -402,6 +420,8 @@ export class SaunaBoxController extends DevController<
             // Setting polling error
             this.pollingError = true
           })
+
+          this.checkUnreachableAnomaly()
 
           // Reinitializing device api
           void this.initDeviceApi()
