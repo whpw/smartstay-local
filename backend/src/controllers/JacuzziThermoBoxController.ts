@@ -32,6 +32,7 @@ import {
 } from '@/utils/device-api'
 import { pushRemoteAlert } from '@/utils/remote-alerts'
 import { cancelPendingMessages } from '@/queue'
+import { shouldReevaluateEco } from '@/utils/eco-mode'
 import {
   canStartSession,
   startDeniedError,
@@ -167,6 +168,10 @@ export class JacuzziThermoBoxController extends DevController<
           break
         case 'stop-eco':
           await waitUntilReady(() => this.state !== 'initializing')
+          // A guest may have started a session since eco was set
+          if (this.state !== 'eco') {
+            break
+          }
           await this.stopSession()
           break
       }
@@ -586,8 +591,8 @@ export class JacuzziThermoBoxController extends DevController<
   }
 
   public override async toggleEcoMode(gap: GapInHours) {
-    // This makes sense if gap is > 0
-    if (gap > 0 && this.state !== 'initializing') {
+    // Gap 0 only matters when still in eco (reservation already started)
+    if (shouldReevaluateEco(gap, this.state) && this.state !== 'initializing') {
       // Getting config
       const { ecoModeTreshold, ecoTemp, ecoHysteresis } = this.config
 
@@ -625,8 +630,30 @@ export class JacuzziThermoBoxController extends DevController<
         session: null,
       } as JacuzziPersistentState
 
+      // Keeping the previous state to retry when leaving eco fails
+      const previousState = toJS(this.persistentState)
+      const leavingEco = previousState.state === 'eco' && state !== 'eco'
+
       // Setting state
-      await this.updateState(newState)
+      try {
+        await this.updateState(newState)
+      } catch (error) {
+        // Only roll back state this transition owns: a guest may have started
+        // a session while the write was pending
+        const stillOurs =
+          this.persistentState.state === state && !this.persistentState.session
+        if (leavingEco && stillOurs) {
+          // Hardware write failed: stay in eco so the next check retries
+          this.persistentState = observable(previousState)
+          db().set(toKey('device-state', this.config.id), previousState)
+        }
+        throw error
+      }
+
+      // The device left eco: the queued stop-eco is obsolete
+      if (state !== 'eco') {
+        cancelPendingMessages(this.config.id, 'stop-eco')
+      }
     }
   }
 }
