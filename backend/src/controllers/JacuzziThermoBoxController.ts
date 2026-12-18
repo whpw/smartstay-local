@@ -168,6 +168,10 @@ export class JacuzziThermoBoxController extends DevController<
           break
         case 'stop-eco':
           await waitUntilReady(() => this.state !== 'initializing')
+          // A guest may have started a session since eco was set
+          if (this.state !== 'eco') {
+            break
+          }
           await this.stopSession()
           break
       }
@@ -618,9 +622,6 @@ export class JacuzziThermoBoxController extends DevController<
 
         // Setting state
         state = 'eco'
-      } else {
-        // A stale stop-eco would stop the next guest's session
-        cancelPendingMessages(this.config.id, 'stop-eco')
       }
 
       // Creating state object
@@ -629,8 +630,26 @@ export class JacuzziThermoBoxController extends DevController<
         session: null,
       } as JacuzziPersistentState
 
+      // Keeping the previous state to retry when leaving eco fails
+      const previousState = toJS(this.persistentState)
+      const leavingEco = previousState.state === 'eco' && state !== 'eco'
+
       // Setting state
-      await this.updateState(newState)
+      try {
+        await this.updateState(newState)
+      } catch (error) {
+        if (leavingEco) {
+          // Hardware write failed: stay in eco so the next check retries
+          this.persistentState = observable(previousState)
+          db().set(toKey('device-state', this.config.id), previousState)
+        }
+        throw error
+      }
+
+      // The device left eco: the queued stop-eco is obsolete
+      if (state !== 'eco') {
+        cancelPendingMessages(this.config.id, 'stop-eco')
+      }
     }
   }
 }
