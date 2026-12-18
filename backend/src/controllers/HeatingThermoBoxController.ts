@@ -26,6 +26,8 @@ import {
   type HeatingPersistentState,
   type HeatingViewData,
 } from '@/models'
+import { cancelPendingMessages } from '@/queue'
+import { shouldReevaluateEco } from '@/utils/eco-mode'
 import { enqueueStopEco } from '@/utils/reconcileSession'
 import {
   bleboxApiPrefixFromInfoIp,
@@ -458,8 +460,11 @@ export class HeatingThermoBoxController extends DevController<
     // Logging
     this.logger.info('Checking eco mode gap: ' + gap)
 
-    // This makes sense if gap is > 0
-    if (gap > 0 && (this.state === 'eco' || this.state === 'active')) {
+    // Gap 0 only matters when still in eco (reservation already started)
+    if (
+      shouldReevaluateEco(gap, this.state) &&
+      (this.state === 'eco' || this.state === 'active')
+    ) {
       // Getting config
       const { ecoModeTreshold, ecoTemp } = this.config
 
@@ -494,6 +499,8 @@ export class HeatingThermoBoxController extends DevController<
 
         // Setting state
         state = 'eco'
+      } else {
+        cancelPendingMessages(this.config.id, 'stop-eco')
       }
 
       // Creating state object

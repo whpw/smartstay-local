@@ -32,6 +32,7 @@ import {
 } from '@/utils/device-api'
 import { pushRemoteAlert } from '@/utils/remote-alerts'
 import { cancelPendingMessages } from '@/queue'
+import { shouldReevaluateEco } from '@/utils/eco-mode'
 import {
   canStartSession,
   startDeniedError,
@@ -586,8 +587,8 @@ export class JacuzziThermoBoxController extends DevController<
   }
 
   public override async toggleEcoMode(gap: GapInHours) {
-    // This makes sense if gap is > 0
-    if (gap > 0 && this.state !== 'initializing') {
+    // Gap 0 only matters when still in eco (reservation already started)
+    if (shouldReevaluateEco(gap, this.state) && this.state !== 'initializing') {
       // Getting config
       const { ecoModeTreshold, ecoTemp, ecoHysteresis } = this.config
 
@@ -617,6 +618,9 @@ export class JacuzziThermoBoxController extends DevController<
 
         // Setting state
         state = 'eco'
+      } else {
+        // A stale stop-eco would stop the next guest's session
+        cancelPendingMessages(this.config.id, 'stop-eco')
       }
 
       // Creating state object
