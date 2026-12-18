@@ -638,7 +638,11 @@ export class JacuzziThermoBoxController extends DevController<
       try {
         await this.updateState(newState)
       } catch (error) {
-        if (leavingEco) {
+        // Only roll back state this transition owns: a guest may have started
+        // a session while the write was pending
+        const stillOurs =
+          this.persistentState.state === state && !this.persistentState.session
+        if (leavingEco && stillOurs) {
           // Hardware write failed: stay in eco so the next check retries
           this.persistentState = observable(previousState)
           db().set(toKey('device-state', this.config.id), previousState)
